@@ -1,0 +1,241 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<meta name="theme-color" content="#000000">
+<title>Audi A6 C4 — Mini App</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    background: #000;
+    user-select: none;
+  }
+  canvas {
+    display: block;
+    width: 100vw;
+    height: 100vh;
+    cursor: pointer;
+  }
+</style>
+</head>
+<body>
+<canvas id="scene"></canvas>
+<script>
+(() => {
+  const tg = window.Telegram?.WebApp;
+  if (tg) {
+    tg.ready();
+    tg.expand();
+    if (tg.setHeaderColor) tg.setHeaderColor('#000000');
+    if (tg.setBackgroundColor) tg.setBackgroundColor('#000000');
+  }
+
+  const canvas = document.getElementById('scene');
+  const ctx = canvas.getContext('2d');
+  let w = 0, h = 0, dpr = 1;
+  let ringLetters = [], topItems = [], bottomItems = [];
+  let factOffset = 0;
+
+  const FACTS = [
+    'КУЗОВ C4: 1994 – 1997',
+    'ПОЛНАЯ ОЦИНКОВКА КУЗОВА (ZINC)',
+    'ЛЕГЕНДАРНЫЙ 2.5 TDI R5 (AEL 140 Л.С.)',
+    'ПОСТОЯННЫЙ ПОЛНЫЙ ПРИВОД QUATTRO IV',
+    'КОЭФФИЦИЕНТ АЭРОДИНАМИКИ CX 0.29',
+    'РЯДНЫЙ 5-ЦИЛИНДРОВЫЙ 2.2 TURBO (S6)',
+    'V8 4.2 ЛИТРА В ВЕРСИИ S6 PLUS (326 Л.С.)',
+    'ЭТАЛОННАЯ НАДЁЖНОСТЬ ПОДВЕСКИ',
+    'ПЕРВОЕ ПОКОЛЕНИЕ ПОД ИМЕНЕМ A6',
+    'МЕХАНИЧЕСКАЯ 6-СТУПЕНЧАТАЯ КПП'
+  ];
+
+  const rand = (a, b) => a + Math.random() * (b - a);
+
+  function resize() {
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    w = innerWidth;
+    h = innerHeight;
+    canvas.width = Math.round(w * dpr);
+    canvas.height = Math.round(h * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    build();
+  }
+
+  function build() {
+    ringLetters = [];
+    topItems = [];
+    bottomItems = [];
+
+    const cx = w / 2;
+    const cy = h * 0.43;
+    const radius = Math.min(w * 0.105, h * 0.092);
+    const spacing = radius * 1.53;
+    const centers = [
+      cx - spacing * 1.5,
+      cx - spacing * 0.5,
+      cx + spacing * 0.5,
+      cx + spacing * 1.5
+    ];
+
+    centers.forEach((x) => {
+      const r = radius * 1.08, count = 52;
+      for (let j = 0; j < count; j++) {
+        const a = (j / count) * Math.PI * 2;
+        ringLetters.push({
+          x: x + Math.cos(a) * r,
+          y: cy + Math.sin(a) * r,
+          char: 'AUDI'[j % 4],
+          size: Math.max(7, Math.min(10, w / 42)),
+          phase: rand(0, Math.PI * 2)
+        });
+      }
+    });
+
+    const ringTop = cy - radius * 1.45;
+    const titleBottom = h * 0.74;
+
+    buildZoneGrid(topItems, h * 0.08, ringTop - h * 0.03, 0);
+    buildZoneGrid(bottomItems, titleBottom + h * 0.03, h * 0.93, 5);
+  }
+
+  function buildZoneGrid(targetArray, yStart, yEnd, factStartIndex) {
+    const zoneH = yEnd - yStart;
+    if (zoneH < 30) return;
+
+    const rows = Math.max(2, Math.floor(zoneH / 34));
+    const rowStep = zoneH / rows;
+    let factIdx = factStartIndex;
+
+    for (let r = 0; r < rows; r++) {
+      const y = yStart + rowStep * (r + 0.5);
+      if (r % 2 === 1) {
+        targetArray.push({
+          type: 'fact',
+          factIndex: factIdx % FACTS.length,
+          x: w / 2,
+          y: y,
+          size: Math.max(10, Math.min(12.5, w / 34)),
+          phase: rand(0, Math.PI * 2),
+          speed: rand(0.4, 0.7)
+        });
+        factIdx++;
+      } else {
+        const cols = w < 420 ? 2 : 3;
+        const colStep = (w * 0.88) / cols;
+        const startX = w * 0.06 + colStep * 0.5;
+        for (let c = 0; c < cols; c++) {
+          targetArray.push({
+            type: 'brand',
+            text: 'Audi A6 C4',
+            x: startX + c * colStep + rand(-10, 10),
+            y: y + rand(-3, 3),
+            size: Math.max(10, Math.min(12, w / 36)),
+            phase: rand(0, Math.PI * 2),
+            speed: rand(0.3, 0.6)
+          });
+        }
+      }
+    }
+  }
+
+  function drawZoneItems(items, t) {
+    for (const p of items) {
+      const pulse = 0.5 + 0.5 * Math.sin(t * p.speed + p.phase);
+      if (p.type === 'fact') {
+        const text = FACTS[(p.factIndex + factOffset) % FACTS.length];
+        ctx.globalAlpha = 0.55 + 0.4 * pulse;
+        ctx.fillStyle = '#ffffff';
+        ctx.font = `700 ${p.size}px Arial, sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.shadowColor = 'rgba(255, 255, 255, 0.45)';
+        ctx.shadowBlur = 6;
+        ctx.fillText(`— ${text} —`, p.x, p.y);
+      } else {
+        ctx.globalAlpha = 0.22 + 0.28 * pulse;
+        ctx.fillStyle = '#cccccc';
+        ctx.font = `600 ${p.size}px Arial, sans-serif`;
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        ctx.shadowBlur = 0;
+        ctx.fillText(p.text, p.x, p.y + Math.sin(t + p.phase) * 1.5);
+      }
+    }
+    ctx.shadowBlur = 0;
+  }
+
+  canvas.addEventListener('click', () => {
+    factOffset = (factOffset + 1) % FACTS.length;
+    if (tg?.HapticFeedback) {
+      tg.HapticFeedback.impactOccurred('light');
+    }
+  });
+
+  setInterval(() => {
+    factOffset = (factOffset + 1) % FACTS.length;
+  }, 5000);
+
+  let start = performance.now();
+  function frame(now) {
+    const t = (now - start) / 1000;
+    ctx.clearRect(0, 0, w, h);
+
+    const glow = ctx.createRadialGradient(w / 2, h * 0.43, 5, w / 2, h * 0.43, Math.min(w, h) * 0.36);
+    glow.addColorStop(0, 'rgba(200, 200, 200, 0.09)');
+    glow.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    ctx.fillStyle = glow;
+    ctx.fillRect(0, 0, w, h);
+
+    drawZoneItems(topItems, t);
+
+    ctx.globalAlpha = 1;
+    for (const p of ringLetters) {
+      ctx.fillStyle = '#fff';
+      ctx.font = `bold ${p.size}px Arial, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.shadowColor = 'rgba(255, 255, 255, 0.9)';
+      ctx.shadowBlur = 6;
+      ctx.fillText(p.char, p.x, p.y + Math.sin(t * 1.2 + p.phase) * 0.45);
+    }
+    ctx.shadowBlur = 0;
+
+    drawZoneItems(bottomItems, t);
+
+    const titleY = h * 0.675;
+    const titleSize = Math.min(44, w * 0.11);
+    ctx.globalAlpha = 1;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = `900 ${titleSize}px Arial, Helvetica, sans-serif`;
+    ctx.fillStyle = '#fff';
+    ctx.shadowColor = 'rgba(255, 255, 255, 0.75)';
+    ctx.shadowBlur = 14;
+    ctx.fillText('AUDI A6 C4', w / 2, titleY);
+    ctx.shadowBlur = 0;
+
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.68)';
+    ctx.font = `700 ${Math.max(10, titleSize * 0.28)}px Arial, sans-serif`;
+    ctx.fillText('QUATTRO  ·  GERMAN ENGINEERING', w / 2, titleY + titleSize * 0.78);
+
+    ctx.fillStyle = 'rgba(255, 255, 255, 0.3)';
+    ctx.font = '500 10px Arial, sans-serif';
+    ctx.fillText('НАЖМИТЕ НА ЭКРАН, ЧТОБЫ СМЕНИТЬ ФАКТЫ', w / 2, h - 14);
+
+    requestAnimationFrame(frame);
+  }
+
+  addEventListener('resize', resize, { passive: true });
+  resize();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
